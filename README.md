@@ -13,23 +13,40 @@ See how much of your Claude limits you've used without opening anything: your **
 
 ## What you need
 
-- A **MacBook Pro with a Touch Bar**
-- **[Claude Code](https://docs.anthropic.com/en/docs/claude-code)**, logged in with your Claude account (Pro or Max). Run `claude` once to log in. UsageBar reads the login Claude Code saves on your Mac.
-- **Xcode Command Line Tools**, to build it. The installer offers to install them if they're missing.
+- A **MacBook Pro with a Touch Bar** (13", 15" and 16" models from about 2016–2022)
+- A **Claude Pro or Max** plan. Free accounts don't have 5-hour and weekly limits to show.
+- **[Claude Code](https://docs.anthropic.com/en/docs/claude-code)**, logged in with that Claude account. UsageBar reads the login Claude Code saves on your Mac, so the Claude website or desktop app alone isn't enough. Step 1 below sets it up.
+- **Xcode Command Line Tools**, to build it. macOS offers to install them if they're missing.
 
 ## Install
 
-Open Terminal and run:
+All steps happen in **Terminal**: press **⌘ Space**, type `Terminal`, press **Return**.
+
+### 1. Install Claude Code and log in (skip if you already use `claude`)
 
 ```bash
-git clone https://github.com/pankajky01/claude-usage-touchbar.git
-cd claude-usage-touchbar
-./install.sh
+curl -fsSL https://claude.ai/install.sh | bash
 ```
 
-That builds the app into `~/Applications/UsageBar.app`, sets it to open at login, and starts it. Your Touch Bar should change within a few seconds.
+Then run `claude` once. It opens your browser so you can log in with your Claude account. Once you're in, type `/exit` to quit.
 
-If macOS asks to let `security` read **"Claude Code-credentials"**, click **Always Allow**. That's UsageBar reading your Claude Code login from the Keychain.
+```bash
+claude
+```
+
+### 2. Install UsageBar
+
+```bash
+git clone https://github.com/pankajky01/claude-usage-touchbar.git && cd claude-usage-touchbar && ./install.sh
+```
+
+That's it. Within a few seconds your Touch Bar shows your Claude usage, and it opens by itself every time you log in.
+
+### Pop-ups you might see
+
+- **"The git command requires the command line developer tools"**: click **Install** and wait a few minutes for it to finish. Then run the step 2 command again.
+- **Keychain asking to let `security` read "Claude Code-credentials"**: click **Always Allow**. That's UsageBar reading your Claude Code login. If you click Allow instead, it asks again every 2 minutes.
+- **"Background item added" (UsageBar)**: that's the login item that starts UsageBar after a restart. Leave it on.
 
 ## Using it
 
@@ -39,7 +56,7 @@ If macOS asks to let `security` read **"Claude Code-credentials"**, click **Alwa
 | Update the numbers now | Click **✳︎** in the menu bar, then **Refresh Now** |
 | Stop it for now | Click **✳︎** in the menu bar, then **Quit UsageBar** |
 | Start it again | `open ~/Applications/UsageBar.app` |
-| Remove it completely | `./uninstall.sh` |
+| Remove it completely | `cd ~/claude-usage-touchbar && ./uninstall.sh` (or run `./uninstall.sh` wherever you downloaded it) |
 
 ## Troubleshooting
 
