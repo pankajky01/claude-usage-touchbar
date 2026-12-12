@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 84" width="760" height="84" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif">
+  <rect x="0" y="0" width="760" height="84" rx="14" fill="#1c1c1e"/>
+  <rect x="10" y="10" width="740" height="64" rx="10" fill="#000"/>
+  <!-- icon -->
+  <rect x="28" y="24" width="36" height="36" rx="8" fill="#d97757"/>
+  <g stroke="#fff" stroke-width="2.6" stroke-linecap="round" transform="translate(46 42)">
+    <line x1="0" y1="-3" x2="0" y2="-12"/><line x1="0" y1="3" x2="0" y2="12"/>
+    <line x1="-3" y1="0" x2="-12" y2="0"/><line x1="3" y1="0" x2="12" y2="0"/>
+    <line x1="2.1" y1="-2.1" x2="7" y2="-7"/><line x1="-2.1" y1="2.1" x2="-7" y2="7"/>
+    <line x1="-2.1" y1="-2.1" x2="-7" y2="-7"/><line x1="2.1" y1="2.1" x2="7" y2="7"/>
+    <line x1="1.1" y1="-2.8" x2="4" y2="-10"/><line x1="-1.1" y1="2.8" x2="-4" y2="10"/>
+    <line x1="-2.8" y1="-1.1" x2="-10" y2="-4"/><line x1="2.8" y1="1.1" x2="10" y2="4"/>
+  </g>
+  <!-- 5h -->
+  <text x="90" y="49" font-size="19" font-weight="500" fill="#b8b8b8">5h</text>
+  <text x="122" y="52" font-size="29" font-weight="700" fill="#66d966">6%</text>
+  <rect x="178" y="37" width="120" height="10" rx="5" fill="#ffffff" fill-opacity=".14"/>
+  <rect x="178" y="37" width="10" height="10" rx="5" fill="#66d966"/>
+  <text x="314" y="49" font-size="21" font-weight="600" fill="#fff">4h 44m</text>
+  <!-- 7d -->
+  <text x="420" y="49" font-size="19" font-weight="500" fill="#b8b8b8">7d</text>
+  <text x="452" y="52" font-size="29" font-weight="700" fill="#fad940">40%</text>
+  <rect x="525" y="37" width="120" height="10" rx="5" fill="#ffffff" fill-opacity=".14"/>
+  <rect x="525" y="37" width="48" height="10" rx="5" fill="#fad940"/>
+  <text x="661" y="49" font-size="21" font-weight="600" fill="#fff">2d 16h</text>
+</svg>
