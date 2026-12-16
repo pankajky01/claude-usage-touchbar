@@ -4,7 +4,7 @@ See how much of your Claude limits you've used without opening anything: your **
 
 Use **Codex** too? Your **ChatGPT** 5-hour and weekly usage shows up next to Claude's automatically.
 
-<p align="center"><img src="docs/preview.svg" alt="UsageBar on the Touch Bar: 5h 6% used, resets in 4h 44m; 7d 40% used, resets in 2d 16h" width="760"></p>
+<p align="center"><img src="docs/preview.svg" alt="UsageBar on the Touch Bar: ChatGPT 5h 72% used (resets in 1h 12m), 7d 16% used; Claude 5h 6% used (resets in 4h 44m), 7d 40% used" width="100%"></p>
 
 - **% used**, the same numbers Claude shows you
 - **Colour shows what's left:** 🟢 more than 60% left · 🟡 30–60% · 🟠 10–30% · 🔴 under 10% · ⚪ grey with `~` = couldn't update, showing the last known numbers
