@@ -301,8 +301,8 @@ func fetchAll() async -> [ProviderUsage] {
     async let chatgpt = fetchChatGPT()
     async let claude = fetchClaude()
     var result: [ProviderUsage] = []
-    if let c = await chatgpt { result.append(c) }
     result.append(await claude)
+    if let c = await chatgpt { result.append(c) }
     return result
 }
 
@@ -397,21 +397,21 @@ final class UsageView: NSView {
         if providers.isEmpty { text("Loading usage…", .systemFont(ofSize: 14, weight: .medium), gray) }
 
         for (i, p) in providers.enumerated() {
-            if i > 0 { x += 30 }
-            if draw { drawIcon(p.brand, in: NSRect(x: x, y: midY - 12, width: 24, height: 24)) }
-            x += 24 + 16
+            if i > 0 { x += 24 }
+            if draw { drawIcon(p.brand, in: NSRect(x: x, y: midY - 10, width: 20, height: 20)) }
+            x += 20 + 10
             if let err = p.error {
                 text(err, .systemFont(ofSize: 14, weight: .medium), gray)
                 continue
             }
             for (j, w) in p.windows.enumerated() {
-                if j > 0 { x += 22 }
-                text(w.label, .systemFont(ofSize: 13, weight: .medium), gray)
-                x += 8
+                if j > 0 { x += 14 }
+                text(w.label, .systemFont(ofSize: 12, weight: .medium), gray)
+                x += 5
                 let color = levelColor(used: w.usedPercent, stale: p.stale)
-                text("\(p.stale ? "~" : "")\(Int(w.usedPercent.rounded()))%", .systemFont(ofSize: 20, weight: .bold), color)
-                x += 8
-                let barW: CGFloat = 80, barH: CGFloat = 7
+                text("\(p.stale ? "~" : "")\(Int(w.usedPercent.rounded()))%", .systemFont(ofSize: 16, weight: .bold), color)
+                x += 6
+                let barW: CGFloat = 44, barH: CGFloat = 6
                 if draw {
                     let track = NSRect(x: x, y: midY - barH / 2, width: barW, height: barH)
                     NSColor(white: 1, alpha: 0.14).setFill()
@@ -422,8 +422,8 @@ final class UsageView: NSView {
                 }
                 x += barW
                 if w.resetsAt != nil {  // no reset time (e.g. no 5h session running): show nothing
-                    x += 12
-                    text(countdown(w.resetsAt), .monospacedDigitSystemFont(ofSize: 14, weight: .semibold), .white)
+                    x += 8
+                    text(countdown(w.resetsAt), .monospacedDigitSystemFont(ofSize: 12, weight: .semibold), .white)
                 }
             }
         }
