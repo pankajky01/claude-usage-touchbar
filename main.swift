@@ -268,17 +268,142 @@ private func windowLabel(_ seconds: Double) -> String {
     return ""
 }
 
+// The Codex CLI keeps its ChatGPT login in ~/.codex/auth.json. Its access token runs out
+// after a while; UsageBar renews it the same way Codex does (refresh token ->
+// auth.openai.com) and writes it back, holding Codex's ~/.codex/auth.lock while it does.
+
+private let codexAuthPath = NSHomeDirectory() + "/.codex/auth.json"
+private let codexLockPath = NSHomeDirectory() + "/.codex/auth.lock"
+private let openaiTokenURL = URL(string: "https://auth.openai.com/oauth/token")!
+private let codexClientID = "app_EMoamEEZ73f0CkXaXp7hrann"  // Codex CLI's public OAuth client
+
+private func loadCodexAuth() -> [String: Any]? {
+    guard let data = FileManager.default.contents(atPath: codexAuthPath),
+          let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let tokens = j["tokens"] as? [String: Any], tokens["access_token"] is String else { return nil }
+    return j
+}
+
+/// Expiry time from a JWT access token's `exp` claim.
+private func jwtExpiry(_ token: String) -> Date? {
+    let parts = token.split(separator: ".")
+    guard parts.count >= 2 else { return nil }
+    var b64 = String(parts[1]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+    while b64.count % 4 != 0 { b64 += "=" }
+    guard let data = Data(base64Encoded: b64),
+          let claims = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let exp = num(claims["exp"]) else { return nil }
+    return Date(timeIntervalSince1970: exp)
+}
+
+/// Runs `body` while holding Codex's auth lock (waits up to ~5 s for it).
+private func withCodexLock<T>(_ body: () async throws -> T) async throws -> T {
+    let fd = open(codexLockPath, O_RDWR | O_CREAT, 0o600)
+    guard fd >= 0 else { return try await body() }
+    defer { close(fd) }
+    var locked = false
+    for _ in 0..<50 {
+        if flock(fd, LOCK_EX | LOCK_NB) == 0 { locked = true; break }
+        try await Task.sleep(nanoseconds: 100_000_000)
+    }
+    defer { if locked { flock(fd, LOCK_UN) } }
+    return try await body()
+}
+
+/// Writes auth.json atomically, keeping it private to you (0600).
+private func saveCodexAuth(_ j: [String: Any]) throws {
+    let data = try JSONSerialization.data(withJSONObject: j, options: [.prettyPrinted, .sortedKeys])
+    let tmp = codexAuthPath + ".usagebar-tmp"
+    guard FileManager.default.createFile(atPath: tmp, contents: data, attributes: [.posixPermissions: 0o600]),
+          rename(tmp, codexAuthPath) == 0 else {
+        try? FileManager.default.removeItem(atPath: tmp)
+        throw FetchError.saveFailed
+    }
+}
+
+actor ChatGPTAuth {
+    static let shared = ChatGPTAuth()
+    private var inFlight: Task<[String: Any], Error>?
+    /// `open UsageBar.app --args --renew-chatgpt-now` renews once at start (for testing renewal).
+    private var renewOnceAtStart = CommandLine.arguments.contains("--renew-chatgpt-now")
+
+    /// Returns the tokens section of a working login, renewing it when it has run out (or is about to).
+    func tokens(forceRenew: Bool = false) async throws -> [String: Any] {
+        let forceRenew = forceRenew || renewOnceAtStart
+        renewOnceAtStart = false
+        guard let auth = loadCodexAuth(), let tokens = auth["tokens"] as? [String: Any],
+              let access = tokens["access_token"] as? String else { throw FetchError.noLogin }
+        let fresh = jwtExpiry(access).map { $0 > Date().addingTimeInterval(5 * 60) } ?? true
+        if fresh && !forceRenew { return tokens }
+        if let t = inFlight { return try await t.value }
+        let task = Task { try await withCodexLock { try await ChatGPTAuth.renew(staleToken: access) } }
+        inFlight = task
+        defer { inFlight = nil }
+        return try await task.value
+    }
+
+    private static func renew(staleToken: String) async throws -> [String: Any] {
+        // Re-read under the lock: Codex may have just renewed it itself.
+        guard var auth = loadCodexAuth(), var tokens = auth["tokens"] as? [String: Any] else { throw FetchError.noLogin }
+        if let a = tokens["access_token"] as? String, a != staleToken,
+           let exp = jwtExpiry(a), exp > Date().addingTimeInterval(5 * 60) { return tokens }
+        guard let refresh = tokens["refresh_token"] as? String else { throw FetchError.renewFailed }
+
+        var req = URLRequest(url: openaiTokenURL, timeoutInterval: 20)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: [
+            "client_id": codexClientID, "grant_type": "refresh_token",
+            "refresh_token": refresh, "scope": "openid profile email",
+        ])
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200,
+              let j = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let access = j["access_token"] as? String else {
+            let err = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] ?? "?"
+            logLine("ChatGPT login renewal failed: HTTP \(code), error=\(err)")
+            throw FetchError.renewFailed
+        }
+        tokens["access_token"] = access
+        if let r = j["refresh_token"] as? String { tokens["refresh_token"] = r }
+        if let id = j["id_token"] as? String { tokens["id_token"] = id }
+        auth["tokens"] = tokens
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        auth["last_refresh"] = f.string(from: Date())
+        do {
+            try saveCodexAuth(auth)
+        } catch {
+            logLine("ChatGPT login renewed but saving it FAILED; run `codex` once to log in again")
+            throw error
+        }
+        logLine("ChatGPT login renewed; valid until \(jwtExpiry(access).map { "\($0)" } ?? "?")")
+        return tokens
+    }
+}
+
 /// Returns nil when there's no ChatGPT login to show (no Codex, or Codex uses an API key).
 func fetchChatGPT() async -> ProviderUsage? {
-    guard let file = FileManager.default.contents(atPath: NSHomeDirectory() + "/.codex/auth.json"),
-          let j = try? JSONSerialization.jsonObject(with: file) as? [String: Any],
-          let tokens = j["tokens"] as? [String: Any],
-          let access = tokens["access_token"] as? String else { return nil }
+    guard loadCodexAuth() != nil else { return nil }
     var u = ProviderUsage(brand: .chatgpt)
     do {
-        var h = ["Authorization": "Bearer \(access)", "Accept": "application/json", "User-Agent": "codex_cli_rs"]
-        if let acc = tokens["account_id"] as? String { h["ChatGPT-Account-Id"] = acc }
-        let r = try await getJSON(URL(string: "https://chatgpt.com/backend-api/wham/usage")!, headers: h)
+        let usageURL = URL(string: "https://chatgpt.com/backend-api/wham/usage")!
+        func headers(_ t: [String: Any]) -> [String: String] {
+            var h = ["Authorization": "Bearer \(t["access_token"] as? String ?? "")",
+                     "Accept": "application/json", "User-Agent": "codex_cli_rs"]
+            if let acc = t["account_id"] as? String { h["ChatGPT-Account-Id"] = acc }
+            return h
+        }
+        var tokens = try await ChatGPTAuth.shared.tokens()
+        let r: [String: Any]
+        do {
+            r = try await getJSON(usageURL, headers: headers(tokens))
+        } catch FetchError.http(401) {
+            // Token was rejected before its expiry time: renew once and retry.
+            tokens = try await ChatGPTAuth.shared.tokens(forceRenew: true)
+            r = try await getJSON(usageURL, headers: headers(tokens))
+        }
         let rl = r["rate_limit"] as? [String: Any] ?? [:]
         for key in ["primary_window", "secondary_window"] {
             guard let w = rl[key] as? [String: Any] else { continue }

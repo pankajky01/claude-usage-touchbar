@@ -10,7 +10,7 @@ Use **Codex** too? Your **ChatGPT** 5-hour and weekly usage shows up next to Cla
 - **Colour shows what's left:** 🟢 more than 60% left · 🟡 30–60% · 🟠 10–30% · 🔴 under 10% · ⚪ grey with `~` = couldn't update, showing the last known numbers
 - **Reset countdown** for each limit (`4h 44m`, `2d 16h`)
 - **Updates every 2 minutes**, and when your Mac wakes up
-- **Opens at login**, and renews your Claude Code login by itself, so it keeps working day after day
+- **Opens at login**, and renews your Claude Code and Codex logins by itself, so it keeps working day after day
 - **ChatGPT too** (optional): if you're logged in to the Codex CLI with your ChatGPT account, its limits appear next to Claude's
 - **Tap the bar** to get your normal Touch Bar (Esc, volume, brightness) back for 5 seconds
 
@@ -86,11 +86,11 @@ UsageBar is one small Swift file ([main.swift](main.swift)) with no dependencies
 
 - It reads the Claude Code login saved on your Mac (Keychain item `Claude Code-credentials`, or `~/.claude/.credentials.json`) and asks Anthropic for your usage. That's the same data Claude Code's `/usage` command shows.
 - When the login is about to run out, it renews it the same way Claude Code does and saves it back, so Claude Code and UsageBar keep sharing one login.
-- If the Codex CLI is signed in with ChatGPT (`~/.codex/auth.json`), it also asks ChatGPT for your Codex usage limits. It only reads that login; Codex keeps renewing it.
+- If the Codex CLI is signed in with ChatGPT (`~/.codex/auth.json`), it also asks ChatGPT for your Codex usage limits. When that login is about to run out, it renews it the same way Codex does and saves it back (holding Codex's `~/.codex/auth.lock` while it does), so Codex and UsageBar share one login.
 - It shows a full-width bar using the private Touch Bar API that apps like MTMR and Pock use.
 - If the Claude or ChatGPT desktop app is installed, its icon is used on the bar. Otherwise UsageBar draws its own.
 
-Your Claude login only ever goes to Anthropic's servers (`api.anthropic.com` and `platform.claude.com`), and your ChatGPT login only to `chatgpt.com`. Nothing else leaves your Mac.
+Your Claude login only ever goes to Anthropic's servers (`api.anthropic.com` and `platform.claude.com`), and your ChatGPT login only to OpenAI (`chatgpt.com` and `auth.openai.com`). Nothing else leaves your Mac.
 
 ## Good to know
 
