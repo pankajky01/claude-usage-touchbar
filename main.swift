@@ -1,4 +1,4 @@
-// UsageBar: shows Claude usage limits on the Touch Bar.
+// UsageBar: shows Claude (and ChatGPT, if Codex is logged in) usage limits on the Touch Bar.
 // Tap the bar to hide it; tap the ✳ button in the Control Strip to bring it back.
 import AppKit
 import Darwin
@@ -15,7 +15,7 @@ private func dfrSymbol<T>(_ name: String, _ type: T.Type) -> T? {
 
 // MARK: - Model
 
-enum Brand { case claude }
+enum Brand { case claude, chatgpt }
 
 struct UsageWindow {
     let label: String
@@ -59,11 +59,11 @@ func countdown(_ d: Date?) -> String {
     return "\(m)m"
 }
 
-private func describe(_ e: Error) -> String {
+private func describe(_ e: Error, cli: String = "claude") -> String {
     switch e {
     case FetchError.noLogin: return "not logged in"
-    case FetchError.http(401), FetchError.renewFailed: return "login expired · run claude"
-    case FetchError.saveFailed: return "couldn't save login · run claude"
+    case FetchError.http(401), FetchError.renewFailed: return "login expired · run \(cli)"
+    case FetchError.saveFailed: return "couldn't save login · run \(cli)"
     case FetchError.http(403): return "access denied (403)"
     case FetchError.http(let c): return "error \(c)"
     default: return "offline"
@@ -259,8 +259,51 @@ func fetchClaude() async -> ProviderUsage {
     return u
 }
 
+// MARK: - ChatGPT (via the Codex CLI login, only if ~/.codex/auth.json exists)
+
+private func windowLabel(_ seconds: Double) -> String {
+    if seconds >= 86400 * 6 { return "7d" }
+    if seconds >= 86400 { return "\(Int((seconds / 86400).rounded()))d" }
+    if seconds > 0 { return "\(Int((seconds / 3600).rounded()))h" }
+    return ""
+}
+
+/// Returns nil when there's no ChatGPT login to show (no Codex, or Codex uses an API key).
+func fetchChatGPT() async -> ProviderUsage? {
+    guard let file = FileManager.default.contents(atPath: NSHomeDirectory() + "/.codex/auth.json"),
+          let j = try? JSONSerialization.jsonObject(with: file) as? [String: Any],
+          let tokens = j["tokens"] as? [String: Any],
+          let access = tokens["access_token"] as? String else { return nil }
+    var u = ProviderUsage(brand: .chatgpt)
+    do {
+        var h = ["Authorization": "Bearer \(access)", "Accept": "application/json", "User-Agent": "codex_cli_rs"]
+        if let acc = tokens["account_id"] as? String { h["ChatGPT-Account-Id"] = acc }
+        let r = try await getJSON(URL(string: "https://chatgpt.com/backend-api/wham/usage")!, headers: h)
+        let rl = r["rate_limit"] as? [String: Any] ?? [:]
+        for key in ["primary_window", "secondary_window"] {
+            guard let w = rl[key] as? [String: Any] else { continue }
+            let used = num(w["used_percent"]) ?? 0
+            var reset = parseDate(w["reset_at"])
+            if reset == nil, let after = num(w["reset_after_seconds"]) { reset = Date().addingTimeInterval(after) }
+            u.windows.append(UsageWindow(label: windowLabel(num(w["limit_window_seconds"]) ?? 0),
+                                         usedPercent: min(100, max(0, used)), resetsAt: reset))
+        }
+        if u.windows.isEmpty { u.error = "no data"; logLine("ChatGPT: no usage windows in reply, keys: \(r.keys.sorted())") }
+        else { logLine("ChatGPT OK: " + u.windows.map { "\($0.label) \(Int($0.usedPercent))% used" }.joined(separator: ", ")) }
+    } catch {
+        u.error = describe(error, cli: "codex")
+        logLine("ChatGPT fetch failed: \(error)")
+    }
+    return u
+}
+
 func fetchAll() async -> [ProviderUsage] {
-    [await fetchClaude()]
+    async let chatgpt = fetchChatGPT()
+    async let claude = fetchClaude()
+    var result: [ProviderUsage] = []
+    if let c = await chatgpt { result.append(c) }
+    result.append(await claude)
+    return result
 }
 
 // MARK: - Drawing
@@ -268,10 +311,12 @@ func fetchAll() async -> [ProviderUsage] {
 private let gray = NSColor(white: 0.72, alpha: 1)
 private let claudeOrange = NSColor(srgbRed: 0.85, green: 0.47, blue: 0.34, alpha: 1)
 
-private let claudeAppIcon: NSImage? = FileManager.default.fileExists(atPath: "/Applications/Claude.app")
-    ? NSWorkspace.shared.icon(forFile: "/Applications/Claude.app") : nil
+private func appIcon(_ path: String) -> NSImage? {
+    FileManager.default.fileExists(atPath: path) ? NSWorkspace.shared.icon(forFile: path) : nil
+}
+private let claudeAppIcon = appIcon("/Applications/Claude.app")
+private let chatgptAppIcon = appIcon("/Applications/ChatGPT.app")
 
-/// Percentages and bars are always Claude orange.
 /// Colour by how much is remaining (the number shown is how much is used).
 func levelColor(used: Double, stale: Bool) -> NSColor {
     if stale { return gray }
@@ -284,9 +329,9 @@ func levelColor(used: Double, stale: Bool) -> NSColor {
 
 func drawIcon(_ brand: Brand, in r: NSRect) {
     let bg = NSBezierPath(roundedRect: r, xRadius: 5, yRadius: 5)
-    // Use the real Claude symbol from the installed Claude app; macOS app icons have
+    // Use the real icon from the installed Claude / ChatGPT app; macOS app icons have
     // ~10% transparent padding, so draw slightly larger to fill the slot.
-    if let icon = claudeAppIcon {
+    if let icon = brand == .claude ? claudeAppIcon : chatgptAppIcon {
         icon.draw(in: r.insetBy(dx: -r.width * 0.1, dy: -r.height * 0.1))
         return
     }
@@ -304,6 +349,19 @@ func drawIcon(_ brand: Brand, in r: NSRect) {
         rays.lineWidth = 1.8
         rays.lineCapStyle = .round
         NSColor.white.setStroke(); rays.stroke()
+    case .chatgpt:
+        NSColor(white: 0.96, alpha: 1).setFill(); bg.fill()
+        let c = NSPoint(x: r.midX, y: r.midY)
+        let hex = NSBezierPath()
+        for k in 0..<6 {
+            let a = Double(k) * .pi / 3 + .pi / 6
+            let p = NSPoint(x: c.x + 6.5 * cos(a), y: c.y + 6.5 * sin(a))
+            k == 0 ? hex.move(to: p) : hex.line(to: p)
+        }
+        hex.close()
+        hex.lineWidth = 1.8
+        hex.lineJoinStyle = .round
+        NSColor.black.setStroke(); hex.stroke()
     }
 }
 

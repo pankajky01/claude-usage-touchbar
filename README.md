@@ -1,6 +1,8 @@
-# UsageBar — Claude usage limits on your MacBook Touch Bar
+# UsageBar — Claude (and ChatGPT) usage limits on your MacBook Touch Bar
 
 See how much of your Claude limits you've used without opening anything: your **5-hour** and **weekly (7-day)** usage, with a countdown to each reset, right on the Touch Bar.
+
+Use **Codex** too? Your **ChatGPT** 5-hour and weekly usage shows up next to Claude's automatically.
 
 <p align="center"><img src="docs/preview.svg" alt="UsageBar on the Touch Bar: 5h 6% used, resets in 4h 44m; 7d 40% used, resets in 2d 16h" width="760"></p>
 
@@ -9,6 +11,7 @@ See how much of your Claude limits you've used without opening anything: your **
 - **Reset countdown** for each limit (`4h 44m`, `2d 16h`)
 - **Updates every 2 minutes**, and when your Mac wakes up
 - **Opens at login**, and renews your Claude Code login by itself, so it keeps working day after day
+- **ChatGPT too** (optional): if you're logged in to the Codex CLI with your ChatGPT account, its limits appear next to Claude's
 - **Tap the bar** to get your normal Touch Bar (Esc, volume, brightness) back for 5 seconds
 
 ## What you need
@@ -16,6 +19,7 @@ See how much of your Claude limits you've used without opening anything: your **
 - A **MacBook Pro with a Touch Bar** (13", 15" and 16" models from about 2016–2022)
 - A **Claude Pro or Max** plan. Free accounts don't have 5-hour and weekly limits to show.
 - **[Claude Code](https://docs.anthropic.com/en/docs/claude-code)**, logged in with that Claude account. UsageBar reads the login Claude Code saves on your Mac, so the Claude website or desktop app alone isn't enough. Step 1 below sets it up.
+- *Optional:* the **[Codex CLI](https://github.com/openai/codex)**, logged in with your ChatGPT account, if you want ChatGPT usage too. Without it, UsageBar shows Claude only.
 - **Xcode Command Line Tools**, to build it. macOS offers to install them if they're missing.
 
 ## Install
@@ -32,6 +36,15 @@ Then run `claude` once. It opens your browser so you can log in with your Claude
 
 ```bash
 claude
+```
+
+### Optional: ChatGPT usage
+
+If you already use Codex, you're set. If not, install it and run `codex` once to sign in with your ChatGPT account (choose **Sign in with ChatGPT**, not an API key):
+
+```bash
+npm install -g @openai/codex
+codex
 ```
 
 ### 2. Install UsageBar
@@ -61,6 +74,8 @@ That's it. Within a few seconds your Touch Bar shows your Claude usage, and it o
 ## Troubleshooting
 
 - **"login expired · run claude"**: run `claude` once in Terminal, then choose **Refresh Now**.
+- **"login expired · run codex"** (ChatGPT): run `codex` once in Terminal, then choose **Refresh Now**.
+- **No ChatGPT block**: UsageBar only shows ChatGPT when the Codex CLI is signed in with a ChatGPT account (`~/.codex/auth.json`). The ChatGPT app alone isn't enough.
 - **"not logged in"**: install Claude Code and run `claude` to log in with your Claude account. Logging in with an API key doesn't have plan limits, so there's nothing to show.
 - **Grey numbers with `~`**: the last update failed, usually because you're offline. They turn colourful again on the next successful update.
 - **Still stuck?** Look at `~/Library/Logs/UsageBar.log`. It records each update and any error from the server (never your login), and is handy to paste into an issue.
@@ -71,15 +86,16 @@ UsageBar is one small Swift file ([main.swift](main.swift)) with no dependencies
 
 - It reads the Claude Code login saved on your Mac (Keychain item `Claude Code-credentials`, or `~/.claude/.credentials.json`) and asks Anthropic for your usage. That's the same data Claude Code's `/usage` command shows.
 - When the login is about to run out, it renews it the same way Claude Code does and saves it back, so Claude Code and UsageBar keep sharing one login.
+- If the Codex CLI is signed in with ChatGPT (`~/.codex/auth.json`), it also asks ChatGPT for your Codex usage limits. It only reads that login; Codex keeps renewing it.
 - It shows a full-width bar using the private Touch Bar API that apps like MTMR and Pock use.
-- If the Claude desktop app is installed, its icon is used on the bar. Otherwise UsageBar draws its own.
+- If the Claude or ChatGPT desktop app is installed, its icon is used on the bar. Otherwise UsageBar draws its own.
 
-Your login only ever goes to Anthropic's own servers (`api.anthropic.com` and `platform.claude.com`). Nothing else leaves your Mac.
+Your Claude login only ever goes to Anthropic's servers (`api.anthropic.com` and `platform.claude.com`), and your ChatGPT login only to `chatgpt.com`. Nothing else leaves your Mac.
 
 ## Good to know
 
-- **Unofficial.** This is a personal project, not made by or affiliated with Anthropic.
-- It relies on **undocumented** Anthropic endpoints and a **private** Apple API. A Claude Code or macOS update could break it.
+- **Unofficial.** This is a personal project, not made by or affiliated with Anthropic or OpenAI.
+- It relies on **undocumented** Anthropic and OpenAI endpoints and a **private** Apple API. A Claude Code, Codex or macOS update could break it.
 - Tested on a 13" M1 MacBook Pro running macOS 27.
 
 ## License
